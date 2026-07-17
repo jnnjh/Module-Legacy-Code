@@ -8,7 +8,7 @@
  * "sender": username,
  * "content": "string from textarea",
  * "sent_timestamp": "datetime as ISO 8601 formatted string"}
-
+ *
  */
 const createBloom = (template, bloom) => {
   if (!bloom) return;
@@ -37,7 +37,7 @@ const createBloom = (template, bloom) => {
 function _formatHashtags(text) {
   if (!text) return text;
   return text.replace(
-    /\B#[^#]+/g,
+    /\B#\w+/g,
     (match) => `<a href="/hashtag/${match.slice(1)}">${match}</a>`
   );
 }
@@ -84,4 +84,4 @@ function _formatTimestamp(timestamp) {
   }
 }
 
-export {createBloom};
+export { createBloom };
