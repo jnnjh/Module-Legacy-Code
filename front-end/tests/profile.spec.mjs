@@ -43,4 +43,36 @@ test.describe("Profile View", () => {
     // And bloom form is not attached
     await expect(page.locator("#bloom-form-container form")).not.toBeAttached();
   });
+
+  test("can follow and then unfollow a user", async ({page}) => {
+    // Given I am logged in as AS
+    await loginAsJustSomeGuy(page);
+    // When I go to sample's profile
+    await page.goto("/#/profile/sample");
+
+    const followButton = page.locator(
+      "#profile-container [data-action='follow']"
+    );
+    const unfollowButton = page.locator(
+      "#profile-container [data-action='unfollow']"
+    );
+
+    // Then I see a follow button, and no unfollow button
+    await expect(followButton).toBeVisible();
+    await expect(unfollowButton).toBeHidden();
+
+    // When I click follow
+    await followButton.click();
+
+    // Then the follow button hides, and the unfollow button appears
+    await expect(unfollowButton).toBeVisible();
+    await expect(followButton).toBeHidden();
+
+    // When I click unfollow
+    await unfollowButton.click();
+
+    // Then the unfollow button hides, and the follow button reappears
+    await expect(followButton).toBeVisible();
+    await expect(unfollowButton).toBeHidden();
+  });
 });
