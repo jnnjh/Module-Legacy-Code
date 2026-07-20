@@ -1,6 +1,11 @@
 from typing import Dict, Union
-from data import blooms
-from data.follows import follow, get_followed_usernames, get_inverse_followed_usernames
+from data import blooms, reblooms
+from data.follows import (
+    follow,
+    unfollow,
+    get_followed_usernames,
+    get_inverse_followed_usernames,
+)
 from data.users import (
     UserRegistrationError,
     get_suggested_follows,
@@ -18,6 +23,7 @@ from flask_jwt_extended import (
 from datetime import timedelta
 
 MINIMUM_PASSWORD_LENGTH = 5
+MAXIMUM_BLOOM_LENGTH = 280
 
 
 def login():
@@ -110,7 +116,7 @@ def other_profile(profile_username):
     current_user = get_current_user()
 
     followers = get_inverse_followed_usernames(profile_user)
-    all_blooms = blooms.get_blooms_for_user(profile_username)
+    all_blooms = blooms.get_feed_for_user(profile_username)
     all_blooms.reverse()
     return jsonify(
         {
@@ -151,10 +157,60 @@ def do_follow():
 
 
 @jwt_required()
+def do_unfollow(follow_username):
+    current_user = get_current_user()
+
+    follow_user = get_user(follow_username)
+    if follow_user is None:
+        return make_response(
+            (f"Cannot unfollow {follow_username} - user does not exist", 404)
+        )
+
+    unfollow(current_user, follow_user)
+    return jsonify(
+        {
+            "success": True,
+        }
+    )
+
+
+@jwt_required()
+def do_rebloom():
+    type_check_error = verify_request_fields({"bloom_id": int})
+    if type_check_error is not None:
+        return type_check_error
+
+    current_user = get_current_user()
+
+    bloom = blooms.get_bloom(request.json["bloom_id"])
+    if bloom is None:
+        return make_response((f"Bloom not found", 404))
+
+    reblooms.add_rebloom(rebloomer=current_user, bloom_id=bloom.id)
+
+    return jsonify(
+        {
+            "success": True,
+        }
+    )
+
+
+@jwt_required()
 def send_bloom():
     type_check_error = verify_request_fields({"content": str})
     if type_check_error is not None:
         return type_check_error
+
+    if len(request.json["content"]) > MAXIMUM_BLOOM_LENGTH:
+        return make_response(
+            (
+                {
+                    "success": False,
+                    "message": f"Bloom must be {MAXIMUM_BLOOM_LENGTH} characters or fewer",
+                },
+                400,
+            )
+        )
 
     user = get_current_user()
 
@@ -182,32 +238,37 @@ def get_bloom(id_str):
 def home_timeline():
     current_user = get_current_user()
 
-    # Get blooms from followed users
+    # Get feeds (own blooms + re-blooms) from followed users
     followed_users = get_followed_usernames(current_user)
     nested_user_blooms = [
-        blooms.get_blooms_for_user(followed_user, limit=50)
+        blooms.get_feed_for_user(followed_user, limit=50)
         for followed_user in followed_users
     ]
 
     # Flatten list of blooms from followed users
     followed_blooms = [bloom for blooms in nested_user_blooms for bloom in blooms]
 
-    # Get the current user's own blooms
-    own_blooms = blooms.get_blooms_for_user(current_user.username, limit=50)
+    # Get the current user's own feed (their blooms + their re-blooms)
+    own_blooms = blooms.get_feed_for_user(current_user.username, limit=50)
 
-    # Combine own blooms with followed blooms
+    # Combine own feed with followed feeds
     all_blooms = followed_blooms + own_blooms
 
-    # Sort by timestamp (newest first)
+    # Sort by feed-relevant timestamp (newest first) - a re-bloom sorts by
+    # when it was re-bloomed, not when it was originally posted.
     sorted_blooms = list(
-        sorted(all_blooms, key=lambda bloom: bloom.sent_timestamp, reverse=True)
+        sorted(
+            all_blooms,
+            key=lambda bloom: bloom.rebloomed_timestamp or bloom.sent_timestamp,
+            reverse=True,
+        )
     )
 
     return jsonify(sorted_blooms)
 
 
 def user_blooms(profile_username):
-    user_blooms = blooms.get_blooms_for_user(profile_username)
+    user_blooms = blooms.get_feed_for_user(profile_username)
     user_blooms.reverse()
     return jsonify(user_blooms)
 

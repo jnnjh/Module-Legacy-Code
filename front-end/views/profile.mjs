@@ -1,4 +1,4 @@
-import {renderEach, renderOne, destroy} from "../lib/render.mjs";
+import { renderEach, renderOne, destroy } from "../lib/render.mjs";
 import {
   apiService,
   state,
@@ -7,16 +7,20 @@ import {
   getProfileContainer,
   getTimelineContainer,
 } from "../index.mjs";
-import {createLogin, handleLogin} from "../components/login.mjs";
-import {createLogout, handleLogout} from "../components/logout.mjs";
-import {createProfile, handleFollow} from "../components/profile.mjs";
-import {createBloom} from "../components/bloom.mjs";
+import { createLogin, handleLogin } from "../components/login.mjs";
+import { createLogout, handleLogout } from "../components/logout.mjs";
+import { createProfile } from "../components/profile.mjs";
+import { createBloom } from "../components/bloom.mjs";
 
 // Profile view - just this person's blooms and their profile
 function profileView(username) {
+  console.log("profileView called", username, "isLoggedIn:", state.isLoggedIn);
+
   destroy();
 
-  const existingProfile = state.profiles.find((p) => p.username === username);
+  const existingProfile = state.profiles.find(
+    (p) => p.username === username
+  );
 
   // Only fetch profile if we don't have it or if it's incomplete
   if (!existingProfile || !existingProfile.recent_blooms) {
@@ -29,20 +33,36 @@ function profileView(username) {
     "logout-template",
     createLogout
   );
+
   document
     .querySelector("[data-action='logout']")
     ?.addEventListener("click", handleLogout);
+
   renderOne(
     state.isLoggedIn,
     getLoginContainer(),
     "login-template",
     createLogin
   );
-  document
-    .querySelector("[data-action='login']")
-    ?.addEventListener("click", handleLogin);
 
-  const profileData = state.profiles.find((p) => p.username === username);
+  console.log(
+    "After render login form:",
+    document.querySelector("[data-form='login']")
+  );
+
+  document
+    .querySelector("[data-form='login']")
+    ?.addEventListener("submit", handleLogin);
+
+  console.log(
+    "After attaching listener:",
+    document.querySelector("[data-form='login']")
+  );
+
+  const profileData = state.profiles.find(
+    (p) => p.username === username
+  );
+
   if (profileData) {
     renderOne(
       {
@@ -54,6 +74,7 @@ function profileView(username) {
       "profile-template",
       createProfile
     );
+
     renderEach(
       profileData.recent_blooms || [],
       getTimelineContainer(),
@@ -63,4 +84,4 @@ function profileView(username) {
   }
 }
 
-export {profileView};
+export { profileView };
