@@ -1,9 +1,11 @@
+import dataclasses
 import datetime
 
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from data.connection import db_cursor
+from data.reblooms import get_reblooms_for_user
 from data.users import User
 
 
@@ -13,6 +15,13 @@ class Bloom:
     sender: User
     content: str
     sent_timestamp: datetime.datetime
+    # How many times this bloom has been re-bloomed in total.
+    rebloom_count: int = 0
+    # Set only when this Bloom instance represents a re-bloom appearing in
+    # someone's feed - i.e. it's the original bloom, but shown because
+    # `rebloomed_by` re-bloomed it at `rebloomed_timestamp`.
+    rebloomed_by: Optional[str] = None
+    rebloomed_timestamp: Optional[datetime.datetime] = None
 
 
 def add_bloom(*, sender: User, content: str) -> Bloom:
@@ -54,7 +63,8 @@ def get_blooms_for_user(
 
         cur.execute(
             f"""SELECT
-              blooms.id, users.username, content, send_timestamp
+              blooms.id, users.username, content, send_timestamp,
+              (SELECT COUNT(*) FROM reblooms WHERE reblooms.bloom_id = blooms.id) AS rebloom_count
             FROM
               blooms INNER JOIN users ON users.id = blooms.sender_id
             WHERE
@@ -68,33 +78,73 @@ def get_blooms_for_user(
         rows = cur.fetchall()
         blooms = []
         for row in rows:
-            bloom_id, sender_username, content, timestamp = row
+            bloom_id, sender_username, content, timestamp, rebloom_count = row
             blooms.append(
                 Bloom(
                     id=bloom_id,
                     sender=sender_username,
                     content=content,
                     sent_timestamp=timestamp,
+                    rebloom_count=rebloom_count,
                 )
             )
     return blooms
 
 
+def get_feed_for_user(
+    username: str, *, before: Optional[int] = None, limit: Optional[int] = None
+) -> List[Bloom]:
+    """Returns everything that should appear in `username`'s own feed: their own
+    blooms, plus any blooms they've re-bloomed (shown as if they'd bloomed it
+    themselves, but flagged as a re-bloom). Newest activity first, where a
+    re-bloom counts as happening at the time it was re-bloomed."""
+    own_blooms = get_blooms_for_user(username, before=before, limit=limit)
+
+    reblooms = []
+    for bloom_id, rebloom_timestamp in get_reblooms_for_user(username, limit=limit):
+        original = get_bloom(bloom_id)
+        if original is None:
+            continue
+        reblooms.append(
+            dataclasses.replace(
+                original,
+                rebloomed_by=username,
+                rebloomed_timestamp=rebloom_timestamp,
+            )
+        )
+
+    combined = sorted(
+        own_blooms + reblooms,
+        key=lambda bloom: bloom.rebloomed_timestamp or bloom.sent_timestamp,
+        reverse=True,
+    )
+    if limit is not None:
+        combined = combined[:limit]
+    return combined
+
+
 def get_bloom(bloom_id: int) -> Optional[Bloom]:
     with db_cursor() as cur:
         cur.execute(
-            "SELECT blooms.id, users.username, content, send_timestamp FROM blooms INNER JOIN users ON users.id = blooms.sender_id WHERE blooms.id = %s",
+            """SELECT
+              blooms.id, users.username, content, send_timestamp,
+              (SELECT COUNT(*) FROM reblooms WHERE reblooms.bloom_id = blooms.id) AS rebloom_count
+            FROM
+              blooms INNER JOIN users ON users.id = blooms.sender_id
+            WHERE
+              blooms.id = %s""",
             (bloom_id,),
         )
         row = cur.fetchone()
         if row is None:
             return None
-        bloom_id, sender_username, content, timestamp = row
+        bloom_id, sender_username, content, timestamp, rebloom_count = row
         return Bloom(
             id=bloom_id,
             sender=sender_username,
             content=content,
             sent_timestamp=timestamp,
+            rebloom_count=rebloom_count,
         )
 
 
@@ -108,7 +158,8 @@ def get_blooms_with_hashtag(
     with db_cursor() as cur:
         cur.execute(
             f"""SELECT
-              blooms.id, users.username, content, send_timestamp
+              blooms.id, users.username, content, send_timestamp,
+              (SELECT COUNT(*) FROM reblooms WHERE reblooms.bloom_id = blooms.id) AS rebloom_count
             FROM
               blooms INNER JOIN hashtags ON blooms.id = hashtags.bloom_id INNER JOIN users ON blooms.sender_id = users.id
             WHERE
@@ -121,13 +172,14 @@ def get_blooms_with_hashtag(
         rows = cur.fetchall()
         blooms = []
         for row in rows:
-            bloom_id, sender_username, content, timestamp = row
+            bloom_id, sender_username, content, timestamp, rebloom_count = row
             blooms.append(
                 Bloom(
                     id=bloom_id,
                     sender=sender_username,
                     content=content,
                     sent_timestamp=timestamp,
+                    rebloom_count=rebloom_count,
                 )
             )
     return blooms

@@ -26,3 +26,12 @@ CREATE TABLE hashtags (
     bloom_id BIGINT NOT NULL REFERENCES blooms(id),
     UNIQUE(hashtag, bloom_id)
 );
+
+CREATE TABLE reblooms (
+    id BIGSERIAL PRIMARY KEY,
+    bloom_id BIGINT NOT NULL REFERENCES blooms(id),
+    rebloomer_id INT NOT NULL REFERENCES users(id),
+    rebloom_timestamp TIMESTAMP NOT NULL,
+    -- A user can only re-bloom a given bloom once - re-bloomming again is a no-op.
+    UNIQUE(bloom_id, rebloomer_id)
+);

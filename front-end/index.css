@@ -221,6 +221,29 @@ dialog {
   gap: var(--space);
 }
 
+/* BLOOM */
+.bloom--rebloom {
+  border-left: 3px solid var(--accent);
+}
+.bloom__rebloomed-by {
+  margin: 0 0 calc(var(--space) / 3) 0;
+  font-family: monospace;
+  font-size: 0.85em;
+  color: var(--accent);
+}
+.bloom__actions {
+  align-items: center;
+}
+.bloom__rebloom.is-active {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+.bloom__rebloom-count {
+  font-family: monospace;
+  font-size: 0.85em;
+  color: var(--accent);
+}
+
 /* states, helpers*/
 .flex {
   display: flex;
